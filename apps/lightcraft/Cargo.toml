@@ -10,8 +10,9 @@ default-run = "lightcraft"
 workspace = true
 
 [features]
-default = ["denoise"]
+default = ["denoise", "deblur"]
 denoise = ["lightcraft-engine/denoise"]
+deblur = ["lightcraft-engine/deblur"]
 rawnind-model = ["denoise", "lightcraft-engine/rawnind-model"]
 # Open HEIC/HEIF photos (the optional craft-heif crate). Not default so distributors choose
 # it (HEVC patents); build with `--features heif` to include it.

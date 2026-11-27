@@ -1488,7 +1488,7 @@ impl Default for LensBlur {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Enhance {
     pub denoise: f64,
@@ -1496,11 +1496,76 @@ pub struct Enhance {
     pub denoise_on: Option<bool>,
     pub raw_details: bool,
     pub super_resolution: bool,
+    /// AI Deblur amount, 0 (off) to 100: how much of the deblurred picture to mix in.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub deblur: f64,
+    /// What blur AI Deblur removes.
+    #[serde(skip_serializing_if = "DeblurMode::is_default")]
+    pub deblur_mode: DeblurMode,
+    /// AI Deblur work scale, 1 to 4 (default 2): the network runs on a copy reduced by this
+    /// factor and only the detail it recovers is added back, which suits wide telephoto softness;
+    /// 1 for slight blur.
+    #[serde(skip_serializing_if = "is_default_deblur_scale")]
+    pub deblur_scale: f64,
+}
+
+impl Enhance {
+    pub const DEFAULT_DEBLUR_SCALE: f64 = 2.0;
+}
+
+impl Default for Enhance {
+    fn default() -> Self {
+        Self {
+            denoise: 0.0,
+            denoise_on: None,
+            raw_details: false,
+            super_resolution: false,
+            deblur: 0.0,
+            deblur_mode: DeblurMode::Focus,
+            deblur_scale: Self::DEFAULT_DEBLUR_SCALE,
+        }
+    }
+}
+
+fn is_default_deblur_scale(v: &f64) -> bool {
+    *v == Enhance::DEFAULT_DEBLUR_SCALE
+}
+
+/// The kind of blur AI Deblur removes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeblurMode {
+    /// Missed focus.
+    #[default]
+    Focus,
+    /// Camera shake and subject motion.
+    Motion,
+    /// Missed focus, then motion.
+    Both,
+}
+
+impl DeblurMode {
+    pub fn is_default(&self) -> bool {
+        *self == DeblurMode::Focus
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            DeblurMode::Focus => "focus",
+            DeblurMode::Motion => "motion",
+            DeblurMode::Both => "both",
+        }
+    }
 }
 
 impl Enhance {
     pub fn denoise_enabled(&self) -> bool {
         self.denoise_on.unwrap_or(self.denoise > 0.0)
+    }
+
+    /// The AI Deblur work scale, 1 to 4 (2 when the value is not a number).
+    pub fn deblur_scale(&self) -> usize {
+        if self.deblur_scale.is_finite() { self.deblur_scale.round().clamp(1.0, 4.0) as usize } else { 2 }
     }
 }
 

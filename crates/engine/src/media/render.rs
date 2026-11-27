@@ -356,6 +356,8 @@ impl RenderJob {
             Ok(source) => {
                 // the plain picture, or (Denoise amount above 0 and a denoised picture cached) the mix the amount asks for
                 let src = &source.image_for(self.settings.denoise_amount());
+                // AI Deblur mixes its recovered detail into that picture (the plain picture when it is off)
+                let src = &crate::deblur::apply(src, &self.settings);
                 // …with AI Defringe's correction
                 let corrected = match &self.ai_defringe {
                     Some(a) => match a.apply(src) {

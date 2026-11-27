@@ -23,7 +23,7 @@ mod hdr_flow;
 mod histogram;
 mod lens_blur;
 mod mixer;
-mod sliders;
+pub(crate) mod sliders;
 
 use curve::curve_editor;
 use grading::grading;
@@ -314,6 +314,7 @@ pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
         super::denoise::detail_toggle(app, ui, id, on, applicable);
         control(app, ui, d, "enhance.denoise", applicable && on);
         super::denoise::detail_status(app, ui, id, if on { d.enhance.denoise } else { 0.0 });
+        super::deblur::detail(app, ui, d);
         sub_title(ui, crate::i18n::tr("Noise Reduction"));
         for c in ["detail.nrLuminance", "detail.nrDetail", "detail.nrContrast", "detail.nrColor", "detail.nrColorDetail", "detail.nrColorSmoothness"]
         {

@@ -48,6 +48,7 @@ harfrust = { version = "0.13", default-features = false, features = ["std"] }
 unicode-normalization = "0.1"
 unicode-segmentation = "1.13"
 lightcraft-segment = { workspace = true, optional = true }
+lightcraft-deblur = { workspace = true, optional = true }
 chrono = { workspace = true }
 
 # model downloads run natively only (the web build fetches no models)
@@ -60,6 +61,8 @@ fs4 = { workspace = true }
 [features]
 # AI masks with SAM 3 (Object / Describe). Off for the web and CLI builds.
 sam = ["dep:lightcraft-segment", "lightcraft-gpu/sam"]
+# AI Deblur (Restormer on candle; optional checkpoints). Off for the web build.
+deblur = ["dep:lightcraft-deblur"]
 denoise = ["dep:lightcraft-denoise", "lightcraft-denoise/runtime", "lightcraft-gpu/denoise"]
 rawnind-model = ["denoise", "lightcraft-denoise/rawnind-model", "lightcraft-denoise-core/rawnind-model"]
 

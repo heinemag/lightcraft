@@ -13,6 +13,7 @@ pub(crate) mod convert;
 mod cull;
 pub mod curves;
 pub mod dcp_profiles;
+mod deblur;
 pub(crate) mod denoise;
 mod develop;
 pub(crate) use develop::{prepare_photo_for_wb_partial, wb_partial_names_one_field};
@@ -181,6 +182,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(filters::specs());
         v.extend(denoise::specs());
         v.extend(aidefringe::specs());
+        v.extend(deblur::specs());
         v.extend(face_models::specs());
         v.extend(face_detect::specs());
         v.extend(face_recognize::specs());

@@ -4119,6 +4119,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "lightcraft-deblur"
+version = "0.21.1"
+dependencies = [
+ "candle-core",
+ "candle-nn",
+ "lightcraft-fetch",
+ "lightcraft-testkit",
+ "log",
+ "rayon",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "lightcraft-denoise"
 version = "0.21.1"
 dependencies = [
@@ -4187,6 +4200,7 @@ dependencies = [
  "lightcraft-catalog",
  "lightcraft-codecs",
  "lightcraft-color",
+ "lightcraft-deblur",
  "lightcraft-denoise",
  "lightcraft-denoise-core",
  "lightcraft-develop",

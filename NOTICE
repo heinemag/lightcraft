@@ -24,6 +24,12 @@ Foundation project licensed under the Apache License 2.0, and from the CIE 1931 
 functions it ships (CIE, CC-BY-4.0). The matrices were fitted by the LightCraft contributors
 (2026) with tools/spectral_camera_table.py. See assets/ATTRIBUTION.md.
 
+crates/deblur (lightcraft-deblur) translates the Restormer network
+(https://github.com/swz30/Restormer, basicsr/models/archs/restormer_arch.py), Copyright (c) 2022
+Syed Waqas Zamir and contributors, licensed under the MIT License, to Rust on candle (modified by
+the LightCraft contributors, 2026). The trained checkpoints are not bundled: AI Deblur downloads
+the official Restormer v1.0 release files only when the user asks (docs/ai-deblur.md).
+
 crates/inpaint (lightcraft-inpaint) ports the inpainting (PatchMatch completion) and Poisson membrane
 fill code of PhotoCraft (https://github.com/storytold/photocraft, crates/algo/src/inpaint.rs and
 poisson.rs), Copyright the PhotoCraft contributors, licensed under the MIT License or the Apache

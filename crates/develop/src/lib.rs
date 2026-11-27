@@ -180,6 +180,13 @@ impl DevelopSettings {
         if a.is_finite() && self.optics.ai_defringe_enabled() && self.section_enabled("optics") { (a / 100.0).clamp(0.0, 1.0) as f32 } else { 0.0 }
     }
 
+    /// How much of the AI-deblurred picture to mix in, 0 (none) to 1 (all of it): the AI Deblur amount, unless the
+    /// Detail section is switched off or the value is not a number.
+    pub fn deblur_amount(&self) -> f32 {
+        let a = self.enhance.deblur;
+        if a.is_finite() && self.section_enabled("detail") { (a / 100.0).clamp(0.0, 1.0) as f32 } else { 0.0 }
+    }
+
     pub fn set_section_enabled(&mut self, section: &str, on: bool) {
         self.disabled_sections.retain(|s| s != section);
         if !on {
@@ -202,6 +209,7 @@ impl DevelopSettings {
             Section::Optics => self.optics.ai_defringe_on = None,
             Section::Detail => {
                 self.enhance.denoise_on = None;
+                self.enhance.deblur_mode = DeblurMode::default();
                 // not a slider: reset like them, to the general default (off)
                 self.detail.nr_outliers = false;
             }
@@ -519,6 +527,20 @@ mod tests {
         assert_eq!(s.disabled_sections.len(), 1);
         s.set_section_enabled("effects", true);
         assert!(s.section_enabled("effects"));
+    }
+
+    #[test]
+    fn ai_deblur_left_off_keeps_saved_edits_and_their_render_keys_unchanged() {
+        // new fields are skipped when off, so every photo edited before AI Deblur hashes as before
+        let s = DevelopSettings::default();
+        let json = serde_json::to_string(&s).unwrap_or_default();
+        assert!(!json.contains("deblur"));
+        let mut on = s.clone();
+        assert!(controls::set(&mut on, "enhance.deblur", 60.0));
+        assert_ne!(on.hash64(), s.hash64());
+        assert!(on.deblur_amount() > 0.0);
+        on.set_section_enabled("detail", false);
+        assert_eq!(on.deblur_amount(), 0.0, "the Detail section's eye turns it off");
     }
 
     #[test]
