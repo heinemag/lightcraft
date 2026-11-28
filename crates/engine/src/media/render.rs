@@ -356,8 +356,6 @@ impl RenderJob {
             Ok(source) => {
                 // the plain picture, or (Denoise amount above 0 and a denoised picture cached) the mix the amount asks for
                 let src = &source.image_for(self.settings.denoise_amount());
-                // AI Deblur mixes its recovered detail into that picture (the plain picture when it is off)
-                let src = &crate::deblur::apply(src, &self.settings);
                 // …with AI Defringe's correction
                 let corrected = match &self.ai_defringe {
                     Some(a) => match a.apply(src) {
@@ -367,6 +365,9 @@ impl RenderJob {
                     None => None,
                 };
                 let src = corrected.as_ref().unwrap_or(src);
+                // AI Deblur mixes its recovered detail into that picture (the plain picture when it is off), after
+                // AI Defringe so colour fringes are removed before the network sharpens them
+                let src = &crate::deblur::apply(src, &self.settings);
                 let info = source.info_or(self.info);
                 // Views and exports use the GPU when there is one (waiting for the device if it is
                 // still being created). Thumbnails (grid, filmstrip, preset and profile previews)
