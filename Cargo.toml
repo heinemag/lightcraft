@@ -121,6 +121,8 @@ moxcms = { version = "0.9", default-features = false, features = ["lut"] }
 # backend, and the product is pure Rust.
 candle-core = { version = "=0.11.1", default-features = false }
 candle-nn = { version = "=0.11.1", default-features = false }
+candle-metal-kernels = { version = "=0.11.1", default-features = false }
+objc2-metal = { version = "0.3.2", default-features = false }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "metal", "vulkan", "dx12", "wgsl"] }
 pollster = "1"
 

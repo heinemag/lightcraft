@@ -4123,10 +4123,12 @@ name = "lightcraft-deblur"
 version = "0.21.1"
 dependencies = [
  "candle-core",
+ "candle-metal-kernels",
  "candle-nn",
  "lightcraft-fetch",
  "lightcraft-testkit",
  "log",
+ "objc2-metal 0.3.2",
  "rayon",
  "thiserror 2.0.21",
 ]

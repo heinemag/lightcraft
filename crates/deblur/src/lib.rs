@@ -16,6 +16,8 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub mod fetch;
 #[cfg(not(target_arch = "wasm32"))]
+#[cfg(target_os = "macos")]
+mod metal_dw;
 mod restormer;
 pub mod tiles;
 

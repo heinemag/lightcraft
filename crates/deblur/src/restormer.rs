@@ -29,6 +29,29 @@ fn conv(vb: VarBuilder, cin: usize, cout: usize, k: usize, groups: usize) -> Res
     conv2d_no_bias(cin, cout, k, cfg, vb)
 }
 
+/// Depthwise 3×3 convolution (one filter per channel, no bias).
+///
+/// candle runs a grouped convolution as one convolution per channel, which on Metal means
+/// hundreds of tiny im2col + matmul dispatches per layer. On Metal this uses a direct kernel
+/// instead; elsewhere it keeps candle's convolution.
+struct DwConv3 {
+    conv: Conv2d,
+}
+
+impl DwConv3 {
+    fn new(vb: VarBuilder, c: usize) -> Result<Self> {
+        Ok(Self { conv: conv(vb, c, c, 3, c)? })
+    }
+
+    fn forward(&self, x: &Tensor) -> Result<Tensor> {
+        #[cfg(target_os = "macos")]
+        if x.device().is_metal() {
+            return crate::metal_dw::dwconv3(x, self.conv.weight());
+        }
+        self.conv.forward(x)
+    }
+}
+
 /// Layer norm across channels at every pixel ("WithBias" variant).
 struct ChannelNorm {
     weight: Tensor,
@@ -51,7 +74,7 @@ impl ChannelNorm {
 
 struct FeedForward {
     project_in: Conv2d,
-    dwconv: Conv2d,
+    dwconv: DwConv3,
     project_out: Conv2d,
 }
 
@@ -60,7 +83,7 @@ impl FeedForward {
         let hidden = (dim as f64 * factor) as usize;
         Ok(Self {
             project_in: conv(vb.pp("project_in"), dim, hidden * 2, 1, 1)?,
-            dwconv: conv(vb.pp("dwconv"), hidden * 2, hidden * 2, 3, hidden * 2)?,
+            dwconv: DwConv3::new(vb.pp("dwconv"), hidden * 2)?,
             project_out: conv(vb.pp("project_out"), hidden, dim, 1, 1)?,
         })
     }
@@ -78,7 +101,7 @@ struct Attention {
     heads: usize,
     temperature: Tensor,
     qkv: Conv2d,
-    qkv_dwconv: Conv2d,
+    qkv_dwconv: DwConv3,
     project_out: Conv2d,
 }
 
@@ -88,7 +111,7 @@ impl Attention {
             heads,
             temperature: vb.get((heads, 1, 1), "temperature")?,
             qkv: conv(vb.pp("qkv"), dim, dim * 3, 1, 1)?,
-            qkv_dwconv: conv(vb.pp("qkv_dwconv"), dim * 3, dim * 3, 3, dim * 3)?,
+            qkv_dwconv: DwConv3::new(vb.pp("qkv_dwconv"), dim * 3)?,
             project_out: conv(vb.pp("project_out"), dim, dim, 1, 1)?,
         })
     }

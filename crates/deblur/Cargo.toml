@@ -22,6 +22,8 @@ rayon = { workspace = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 candle-core = { workspace = true, features = ["metal"] }
 candle-nn = { workspace = true, features = ["metal"] }
+candle-metal-kernels = { workspace = true }
+objc2-metal = { workspace = true }
 
 [dev-dependencies]
 lightcraft-testkit = { workspace = true }
