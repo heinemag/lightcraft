@@ -52,6 +52,26 @@ impl DwConv3 {
     }
 }
 
+/// 1×1 convolution as a plain matrix product over the pixels (no im2col copy).
+struct Conv1x1 {
+    weight: Tensor,
+}
+
+impl Conv1x1 {
+    fn new(vb: VarBuilder, cin: usize, cout: usize) -> Result<Self> {
+        Ok(Self { weight: vb.get((cout, cin, 1, 1), "weight")?.reshape((cout, cin))? })
+    }
+
+    fn forward(&self, x: &Tensor) -> Result<Tensor> {
+        let (b, c, h, w) = x.dims4()?;
+        let cout = self.weight.dim(0)?;
+        if b == 1 {
+            return self.weight.matmul(&x.reshape((c, h * w))?)?.reshape((1, cout, h, w));
+        }
+        self.weight.broadcast_matmul(&x.reshape((b, c, h * w))?)?.reshape((b, cout, h, w))
+    }
+}
+
 /// Layer norm across channels at every pixel ("WithBias" variant).
 struct ChannelNorm {
     weight: Tensor,
@@ -65,6 +85,10 @@ impl ChannelNorm {
     }
 
     fn forward(&self, x: &Tensor) -> Result<Tensor> {
+        #[cfg(target_os = "macos")]
+        if x.device().is_metal() {
+            return crate::metal_dw::channel_norm(x, &self.weight, &self.bias);
+        }
         let mu = x.mean_keepdim(1)?;
         let xc = x.broadcast_sub(&mu)?;
         let var = xc.sqr()?.mean_keepdim(1)?;
@@ -73,18 +97,18 @@ impl ChannelNorm {
 }
 
 struct FeedForward {
-    project_in: Conv2d,
+    project_in: Conv1x1,
     dwconv: DwConv3,
-    project_out: Conv2d,
+    project_out: Conv1x1,
 }
 
 impl FeedForward {
     fn new(vb: VarBuilder, dim: usize, factor: f64) -> Result<Self> {
         let hidden = (dim as f64 * factor) as usize;
         Ok(Self {
-            project_in: conv(vb.pp("project_in"), dim, hidden * 2, 1, 1)?,
+            project_in: Conv1x1::new(vb.pp("project_in"), dim, hidden * 2)?,
             dwconv: DwConv3::new(vb.pp("dwconv"), hidden * 2)?,
-            project_out: conv(vb.pp("project_out"), hidden, dim, 1, 1)?,
+            project_out: Conv1x1::new(vb.pp("project_out"), hidden, dim)?,
         })
     }
 
@@ -100,9 +124,9 @@ impl FeedForward {
 struct Attention {
     heads: usize,
     temperature: Tensor,
-    qkv: Conv2d,
+    qkv: Conv1x1,
     qkv_dwconv: DwConv3,
-    project_out: Conv2d,
+    project_out: Conv1x1,
 }
 
 impl Attention {
@@ -110,9 +134,9 @@ impl Attention {
         Ok(Self {
             heads,
             temperature: vb.get((heads, 1, 1), "temperature")?,
-            qkv: conv(vb.pp("qkv"), dim, dim * 3, 1, 1)?,
+            qkv: Conv1x1::new(vb.pp("qkv"), dim, dim * 3)?,
             qkv_dwconv: DwConv3::new(vb.pp("qkv_dwconv"), dim * 3)?,
-            project_out: conv(vb.pp("project_out"), dim, dim, 1, 1)?,
+            project_out: Conv1x1::new(vb.pp("project_out"), dim, dim)?,
         })
     }
 
@@ -229,10 +253,10 @@ pub struct Restormer {
     down3_4: Down,
     latent: Stage,
     up4_3: Up,
-    reduce3: Conv2d,
+    reduce3: Conv1x1,
     dec3: Stage,
     up3_2: Up,
-    reduce2: Conv2d,
+    reduce2: Conv1x1,
     dec2: Stage,
     up2_1: Up,
     dec1: Stage,
@@ -253,10 +277,10 @@ impl Restormer {
             down3_4: Down::new(vb.pp("down3_4"), d * 4)?,
             latent: Stage::new(vb.pp("latent"), nb[3], d * 8, h[3], f)?,
             up4_3: Up::new(vb.pp("up4_3"), d * 8)?,
-            reduce3: conv(vb.pp("reduce_chan_level3"), d * 8, d * 4, 1, 1)?,
+            reduce3: Conv1x1::new(vb.pp("reduce_chan_level3"), d * 8, d * 4)?,
             dec3: Stage::new(vb.pp("decoder_level3"), nb[2], d * 4, h[2], f)?,
             up3_2: Up::new(vb.pp("up3_2"), d * 4)?,
-            reduce2: conv(vb.pp("reduce_chan_level2"), d * 4, d * 2, 1, 1)?,
+            reduce2: Conv1x1::new(vb.pp("reduce_chan_level2"), d * 4, d * 2)?,
             dec2: Stage::new(vb.pp("decoder_level2"), nb[1], d * 2, h[1], f)?,
             up2_1: Up::new(vb.pp("up2_1"), d * 2)?,
             dec1: Stage::new(vb.pp("decoder_level1"), nb[0], d * 2, h[0], f)?,
