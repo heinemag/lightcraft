@@ -100,10 +100,35 @@ impl Attention {
         let q = l2_normalize(&qkv.narrow(1, 0, c)?.reshape(shape)?)?;
         let k = l2_normalize(&qkv.narrow(1, c, c)?.reshape(shape)?)?;
         let v = qkv.narrow(1, 2 * c, c)?.reshape(shape)?.contiguous()?;
-        let attn = q.matmul(&k.t()?.contiguous()?)?.broadcast_mul(&self.temperature)?;
+        let attn = gram(&q, &k)?.broadcast_mul(&self.temperature)?;
         let attn = candle_nn::ops::softmax_last_dim(&attn)?;
         self.project_out.forward(&attn.matmul(&v)?.reshape((b, c, h, w))?)
     }
+}
+
+/// Pixels per slice when splitting the channel-attention reduction.
+const GRAM_CHUNK: usize = 4096;
+
+/// `q · kᵀ` over the pixel axis, `[b, h, d, n] → [b, h, d, d]`.
+///
+/// The output is tiny (d ≤ 48) while `n` is every pixel of the tile, so a
+/// plain matmul gives the GPU a handful of threadgroups that each walk the
+/// whole image. Splitting `n` into slices and summing the partial products
+/// spreads the same work across many threadgroups. Zero padding adds nothing
+/// to the dot products.
+fn gram(q: &Tensor, k: &Tensor) -> Result<Tensor> {
+    let (b, h, d, n) = q.dims4()?;
+    if n <= GRAM_CHUNK {
+        return q.matmul(&k.t()?.contiguous()?);
+    }
+    let s = n.div_ceil(GRAM_CHUNK);
+    let split = |x: &Tensor| -> Result<Tensor> {
+        let x = if s * GRAM_CHUNK > n { x.pad_with_zeros(3, 0, s * GRAM_CHUNK - n)? } else { x.clone() };
+        x.reshape((b * h, d, s, GRAM_CHUNK))?.transpose(1, 2)?.contiguous()?.reshape((b * h * s, d, GRAM_CHUNK))
+    };
+    let qs = split(q)?;
+    let ks = split(k)?.t()?.contiguous()?;
+    qs.matmul(&ks)?.reshape((b * h, s, d, d))?.sum(1)?.reshape((b, h, d, d))
 }
 
 fn l2_normalize(x: &Tensor) -> Result<Tensor> {
@@ -226,5 +251,24 @@ impl Restormer {
         let d2 = self.dec2.forward(&self.reduce2.forward(&Tensor::cat(&[&self.up3_2.forward(&d3)?, &e2], 1)?)?)?;
         let d1 = self.dec1.forward(&Tensor::cat(&[&self.up2_1.forward(&d2)?, &e1], 1)?)?;
         self.output.forward(&self.refinement.forward(&d1)?)? + img
+    }
+}
+
+#[cfg(test)]
+mod gram_tests {
+    use super::*;
+    use candle_core::Device;
+
+    #[test]
+    fn split_gram_matches_plain_matmul() -> Result<()> {
+        let dev = Device::Cpu;
+        let n = GRAM_CHUNK * 2 + 777;
+        let q = Tensor::randn(0f32, 1., (1, 2, 5, n), &dev)?;
+        let k = Tensor::randn(0f32, 1., (1, 2, 5, n), &dev)?;
+        let want = q.matmul(&k.t()?.contiguous()?)?;
+        let got = gram(&q, &k)?;
+        let diff = (want - got)?.abs()?.max_all()?.to_scalar::<f32>()?;
+        assert!(diff < 1e-2, "max diff {diff}");
+        Ok(())
     }
 }
